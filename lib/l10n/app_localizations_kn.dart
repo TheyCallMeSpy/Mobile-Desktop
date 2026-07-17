@@ -2387,6 +2387,39 @@ class AppLocalizationsKn extends AppLocalizations {
       'ಹುಡುಕುತ್ತಿರುವಾಗ ಪೂರ್ವವೀಕ್ಷಣೆ ಥಂಬ್‌ನೇಲ್‌ಗಳನ್ನು ತೋರಿಸಿ';
 
   @override
+  String get trickplayDisplayStyle => 'Trickplay Style';
+
+  @override
+  String get trickplayDisplayStyleDescription =>
+      'Filmstrip pauses playback and shows several thumbnails while you scrub.';
+
+  @override
+  String get trickplayDisplayStyleSingle => 'Single Thumbnail';
+
+  @override
+  String get trickplayDisplayStyleStrip => 'Filmstrip';
+
+  @override
+  String get trickplayPreviewScale => 'Preview Size';
+
+  @override
+  String get trickplayVerticalOffset => 'Preview Position';
+
+  @override
+  String get trickplayFollowScrubPosition => 'Follow Scrub Position';
+
+  @override
+  String get trickplayFollowScrubPositionSubtitle =>
+      'Preview slides along the seekbar as you scrub, instead of staying centered';
+
+  @override
+  String get trickplayReplaceVideoWhileScrubbing =>
+      'Replace Video While Scrubbing';
+
+  @override
+  String get trickplayReplaceVideoWhileScrubbingSubtitle =>
+      'Shows the trickplay image full-screen until you settle on a position';
+  @override
   String get showDescriptionOnPause => 'ವಿರಾಮದಲ್ಲಿ ವಿವರಣೆಯನ್ನು ತೋರಿಸಿ';
 
   @override

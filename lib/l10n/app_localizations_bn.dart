@@ -2367,6 +2367,39 @@ class AppLocalizationsBn extends AppLocalizations {
       'খোঁজার সময় পূর্বরূপ থাম্বনেল দেখান';
 
   @override
+  String get trickplayDisplayStyle => 'Trickplay Style';
+
+  @override
+  String get trickplayDisplayStyleDescription =>
+      'Filmstrip pauses playback and shows several thumbnails while you scrub.';
+
+  @override
+  String get trickplayDisplayStyleSingle => 'Single Thumbnail';
+
+  @override
+  String get trickplayDisplayStyleStrip => 'Filmstrip';
+
+  @override
+  String get trickplayPreviewScale => 'Preview Size';
+
+  @override
+  String get trickplayVerticalOffset => 'Preview Position';
+
+  @override
+  String get trickplayFollowScrubPosition => 'Follow Scrub Position';
+
+  @override
+  String get trickplayFollowScrubPositionSubtitle =>
+      'Preview slides along the seekbar as you scrub, instead of staying centered';
+
+  @override
+  String get trickplayReplaceVideoWhileScrubbing =>
+      'Replace Video While Scrubbing';
+
+  @override
+  String get trickplayReplaceVideoWhileScrubbingSubtitle =>
+      'Shows the trickplay image full-screen until you settle on a position';
+  @override
   String get showDescriptionOnPause => 'পজ এ বর্ণনা দেখান';
 
   @override

@@ -1,3 +1,5 @@
+import 'dart:ui' show Rect;
+
 class TrickplayInfo {
   final int width;
   final int height;
@@ -21,6 +23,36 @@ class TrickplayInfo {
       interval > 0;
 
   int get tilesPerImage => tileWidth * tileHeight;
+
+  /// Which sprite sheet a timeline position falls in, and where within that
+  /// sheet the matching tile sits. Pure - the caller is responsible for
+  /// turning [TrickplayTileResolution.imageIndex] into an actual image URL.
+  TrickplayTileResolution resolveTile(Duration position) {
+    final positionMs = position.inMilliseconds;
+    final tileIndex = positionMs ~/ interval;
+    final perImage = tilesPerImage;
+    final tileOffset = tileIndex % perImage;
+    final imageIndex = tileIndex ~/ perImage;
+
+    final col = tileOffset % tileWidth;
+    final row = tileOffset ~/ tileWidth;
+    final offsetX = (col * width).toDouble();
+    final offsetY = (row * height).toDouble();
+
+    return TrickplayTileResolution(
+      imageIndex: imageIndex,
+      sourceRect: Rect.fromLTWH(
+        offsetX,
+        offsetY,
+        width.toDouble(),
+        height.toDouble(),
+      ),
+      thumbWidth: width.toDouble(),
+      thumbHeight: height.toDouble(),
+      tileWidth: tileWidth,
+      tileHeight: tileHeight,
+    );
+  }
 
   static TrickplayInfo? fromItemData(
     Map<String, dynamic> rawData, {
@@ -50,4 +82,44 @@ class TrickplayInfo {
       interval: (info['Interval'] as num?)?.toInt() ?? 0,
     );
   }
+}
+
+/// Result of [TrickplayInfo.resolveTile]: which sheet to fetch and where the
+/// wanted tile sits within it.
+class TrickplayTileResolution {
+  final int imageIndex;
+  final Rect sourceRect;
+  final double thumbWidth;
+  final double thumbHeight;
+  final int tileWidth;
+  final int tileHeight;
+
+  const TrickplayTileResolution({
+    required this.imageIndex,
+    required this.sourceRect,
+    required this.thumbWidth,
+    required this.thumbHeight,
+    required this.tileWidth,
+    required this.tileHeight,
+  });
+}
+
+/// A [TrickplayTileResolution] plus the fetchable image URL and auth
+/// headers - everything a rendering widget needs for one tile.
+class TrickplayTile {
+  final String url;
+  final Map<String, String> headers;
+  final TrickplayTileResolution resolution;
+
+  const TrickplayTile({
+    required this.url,
+    required this.headers,
+    required this.resolution,
+  });
+
+  Rect get sourceRect => resolution.sourceRect;
+  double get thumbWidth => resolution.thumbWidth;
+  double get thumbHeight => resolution.thumbHeight;
+  int get tileWidth => resolution.tileWidth;
+  int get tileHeight => resolution.tileHeight;
 }

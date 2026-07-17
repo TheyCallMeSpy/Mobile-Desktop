@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -18,6 +19,8 @@ import 'package:window_manager/window_manager.dart';
 
 import '../../../util/fullscreen_helper.dart';
 import '../../widgets/playback/seek_icons.dart';
+import '../../widgets/playback/trickplay_preview.dart';
+import '../../widgets/playback/trickplay_strip.dart';
 import '../../widgets/playback/trickplay_tile_image.dart';
 
 import '../../../playback/html_video_backend.dart';
@@ -30,6 +33,8 @@ import '../../../data/models/aggregated_item.dart';
 import '../../../data/repositories/item_mutation_repository.dart';
 import '../../../data/models/media_segment.dart';
 import '../../../data/models/trickplay_info.dart';
+import '../../../data/models/trickplay_prefetch_planner.dart';
+import '../../../data/models/trickplay_strip_resolution.dart';
 import '../../../data/services/cast/cast_service.dart';
 import '../../../data/services/cast/cast_target.dart';
 import '../../../data/services/cast/native_airplay_channel.dart';
@@ -132,6 +137,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   double _seekValue = 0;
   Timer? _scrubSeekDebounceTimer;
   Duration? _pendingScrubSeekTarget;
+  // Set only when Strip mode paused playback for the scrub. See _beginScrubIfNeeded.
+  bool _wasPlayingBeforeScrubPause = false;
+  // Trickplay sheets already precached for the current item.
+  final Set<int> _prefetchedTrickplayIndexes = {};
+  bool _touchTrickplayPrefetchStarted = false;
   late ZoomMode _zoomMode;
   double _audioDelay = 0.0;
   double _subtitleDelay = 0.0;
@@ -2059,6 +2069,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       rawData,
       mediaSourceId: mediaSourceId,
     );
+    _prefetchedTrickplayIndexes.clear();
+    _touchTrickplayPrefetchStarted = false;
     if (mounted) {
       setState(() {
         _trickplayInfo = info;
@@ -2077,12 +2089,107 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     }
   }
 
+  /// Keeps trickplay sheets warm ahead of need: non-TV gets a one-time
+  /// full-title prefetch, plus both platforms get a 1-sheet-ahead trickle
+  /// as playback advances.
+  void _handleTrickplayAmbientPrefetch(Duration position) {
+    if (!_prefs.get(UserPreferences.trickPlayEnabled)) return;
+    final info = _trickplayInfo;
+    if (info == null || !info.isValid) return;
+    final duration = _state.duration;
+    if (duration <= Duration.zero) return;
+
+    if (!PlatformDetection.isTV) {
+      _startTouchTrickplayPrefetch(info, position, duration);
+    }
+
+    _precacheTrickplayIndexes(
+      TrickplayPrefetchPlanner.planImageIndexes(
+        info: info,
+        position: position,
+        totalDuration: duration,
+        directionForward: true,
+        sheetsAhead: 1,
+      ),
+    );
+  }
+
+  void _startTouchTrickplayPrefetch(
+    TrickplayInfo info,
+    Duration position,
+    Duration duration,
+  ) {
+    if (_touchTrickplayPrefetchStarted) return;
+    _touchTrickplayPrefetchStarted = true;
+    _precacheTrickplayIndexes(
+      TrickplayPrefetchPlanner.planAllImageIndexes(
+        info: info,
+        position: position,
+        totalDuration: duration,
+      ),
+    );
+  }
+
+  /// D-pad case: only the side actually being pressed is worth warming,
+  /// since a remote can't jump anywhere the way a drag can.
+  void _prefetchTrickplayDirectional(Duration position, {required bool forward}) {
+    if (!PlatformDetection.isTV) return;
+    if (!_prefs.get(UserPreferences.trickPlayEnabled)) return;
+    final info = _trickplayInfo;
+    final duration = _state.duration;
+    if (info == null || !info.isValid || duration <= Duration.zero) return;
+    _precacheTrickplayIndexes(
+      TrickplayPrefetchPlanner.planImageIndexes(
+        info: info,
+        position: position,
+        totalDuration: duration,
+        directionForward: forward,
+        sheetsAhead: 2,
+      ),
+    );
+  }
+
+  void _precacheTrickplayIndexes(List<int> indexes) {
+    if (indexes.isEmpty) return;
+    final info = _trickplayInfo;
+    if (info == null) return;
+    final item = _queue.currentItem;
+    final itemId = _itemIdForQueueItem(item);
+    if (itemId == null || itemId.isEmpty) return;
+    final client = _clientForQueueItem(item);
+    final token = client.accessToken;
+    final headers = <String, String>{
+      if (token != null && token.isNotEmpty)
+        'Authorization': 'MediaBrowser Token="$token"',
+    };
+    for (final index in indexes) {
+      if (!_prefetchedTrickplayIndexes.add(index)) continue;
+      if (!mounted) return;
+      final url = client.imageApi.getTrickplayTileImageUrl(
+        itemId,
+        width: info.width,
+        index: index,
+        mediaSourceId: _trickplayMediaSourceId,
+      );
+      unawaited(
+        precacheImage(
+          CachedNetworkImageProvider(
+            url,
+            headers: headers.isEmpty ? null : headers,
+          ),
+          context,
+        ).catchError((_) {}),
+      );
+    }
+  }
+
   void _onPositionUpdate(Duration position) {
     if (!mounted || _isSeeking || _isRestoringPosition) return;
     if (PlatformDetection.useNativeVideoSurface) {
       _syncSubtitleActive();
     }
     _refreshTrickplayIfNeeded();
+    _handleTrickplayAmbientPrefetch(position);
     _syncAirPlayPlaybackState(position: position);
     if (PlatformDetection.isIOS) {
       _pipService.updateIosTimeline(
@@ -2652,7 +2759,22 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     _suppressSeekPrompts();
     final basePosition = _pendingScrubSeekTarget ?? _state.position;
     final target = basePosition + Duration(milliseconds: ms);
+    _prefetchTrickplayDirectional(basePosition, forward: ms > 0);
     _scheduleDebouncedScrubSeek(target, showControls: showControls);
+  }
+
+  /// Pauses playback once per scrub gesture so Strip mode has a stable
+  /// frozen timeline. Resumed in [_scheduleDebouncedScrubSeek]'s debounce callback.
+  void _beginScrubIfNeeded() {
+    if (_isSeeking) return;
+    if (_prefs.get(UserPreferences.trickPlayEnabled) &&
+        _prefs.get(UserPreferences.trickPlayDisplayStyle) ==
+            TrickplayDisplayStyle.strip) {
+      _wasPlayingBeforeScrubPause = _state.isPlaying;
+      if (_wasPlayingBeforeScrubPause) {
+        _manager.pause();
+      }
+    }
   }
 
   void _scheduleDebouncedScrubSeek(
@@ -2665,6 +2787,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         _state.duration.inMilliseconds,
       ),
     );
+    _beginScrubIfNeeded();
     setState(() {
       _pendingScrubSeekTarget = clamped;
       _isSeeking = true;
@@ -2678,6 +2801,10 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         _scrubSeekDebounceTimer = null;
         unawaited(_manager.seekTo(pendingTarget));
         _lastSeekTime = DateTime.now();
+        if (_wasPlayingBeforeScrubPause) {
+          _wasPlayingBeforeScrubPause = false;
+          unawaited(_manager.resume());
+        }
         if (mounted) {
           setState(() {
             _isSeeking = false;
@@ -3411,6 +3538,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                   fit: StackFit.expand,
                   children: [
                     _buildVideoSurface(),
+                    _buildTrickplayVideoCover(),
                     _buildBringupOverlay(context),
                     if (_isRestoringPosition)
                       const Positioned.fill(
@@ -3522,6 +3650,40 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         if (retryIdx == null || retryIdx < 0) return;
         await _manager.changeSubtitleTrack(retryIdx);
       }),
+    );
+  }
+
+  /// Optional full-bleed trickplay cover shown over the live video while
+  /// scrubbing (a responsiveness toggle, not tied to display style) -
+  /// audio keeps playing underneath, so scrubbing doesn't stutter it.
+  Widget _buildTrickplayVideoCover() {
+    if (!_isSeeking) return const SizedBox.shrink();
+    if (!_prefs.get(UserPreferences.trickPlayReplaceVideoWhileScrubbing)) {
+      return const SizedBox.shrink();
+    }
+    final seekPosition = Duration(milliseconds: _seekValue.round());
+    final tile = _getTrickplayTile(seekPosition);
+    if (tile == null) return const SizedBox.shrink();
+    return Positioned.fill(
+      child: ColoredBox(
+        color: Colors.black,
+        child: Center(
+          child: AspectRatio(
+            aspectRatio: tile.thumbWidth / tile.thumbHeight,
+            child: TrickplayTileImage(
+              sheet: CachedNetworkImageProvider(
+                tile.url,
+                headers: tile.headers.isEmpty ? null : tile.headers,
+              ),
+              sourceRect: tile.sourceRect,
+              thumbWidth: tile.thumbWidth,
+              thumbHeight: tile.thumbHeight,
+              tileWidth: tile.tileWidth,
+              tileHeight: tile.tileHeight,
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -4200,30 +4362,49 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                   position: livePosition,
                   duration: duration,
                 );
+                final displayStyle = _prefs.get(
+                  UserPreferences.trickPlayDisplayStyle,
+                );
                 final trickplayTile = _isSeeking
                     ? _getTrickplayTile(seekPosition)
                     : null;
+                final showStrip =
+                    trickplayTile != null &&
+                    displayStyle == TrickplayDisplayStyle.strip;
+                final stripTiles = showStrip
+                    ? TrickplayStripResolver.resolve(
+                            fakeTimelinePosition: seekPosition,
+                            totalDuration: duration,
+                            stepMs: math.max(
+                              _prefs.get(UserPreferences.skipForwardLength),
+                              1,
+                            ),
+                          )
+                          .map(
+                            (slot) => slot.targetPosition != null
+                                ? _getTrickplayTile(slot.targetPosition!)
+                                : null,
+                          )
+                          .toList(growable: false)
+                    : null;
 
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (trickplayTile != null)
-                      Padding(
-                        padding: const EdgeInsets.only(
-                          bottom: AppSpacing.spaceSm,
-                        ),
-                        child: _buildSeekPreviewThumbnail(
-                          imageUrl: trickplayTile.url,
-                          headers: trickplayTile.headers,
-                          position: seekPosition,
-                          sourceRect: trickplayTile.sourceRect,
-                          thumbWidth: trickplayTile.thumbWidth,
-                          thumbHeight: trickplayTile.thumbHeight,
-                          tileWidth: trickplayTile.tileWidth,
-                          tileHeight: trickplayTile.tileHeight,
-                        ),
-                      ),
-                    if (endsAt.isNotEmpty)
+                return LayoutBuilder(
+                  builder: (context, seekbarConstraints) {
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (trickplayTile != null)
+                          _buildTrickplayPreviewArea(
+                            singleTile: stripTiles == null
+                                ? trickplayTile
+                                : null,
+                            stripTiles: stripTiles,
+                            seekPosition: seekPosition,
+                            positionMs: positionMs,
+                            durationMs: durationMs,
+                            trackWidth: seekbarConstraints.maxWidth,
+                          ),
+                        if (endsAt.isNotEmpty)
                       Align(
                         alignment: Alignment.centerRight,
                         child: Padding(
@@ -4313,6 +4494,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                               _scrubSeekDebounceTimer?.cancel();
                               _scrubSeekDebounceTimer = null;
                               _pendingScrubSeekTarget = null;
+                              _beginScrubIfNeeded();
                               setState(() {
                                 _isSeeking = true;
                                 _seekValue = v;
@@ -4368,6 +4550,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                     ),
                   ],
                 );
+                  },
+                );
               },
             );
           },
@@ -4376,70 +4560,77 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     );
   }
 
-  Widget _buildSeekPreviewThumbnail({
-    required String imageUrl,
-    required Map<String, String> headers,
-    required Duration position,
-    required Rect sourceRect,
-    required double thumbWidth,
-    required double thumbHeight,
-    required int tileWidth,
-    required int tileHeight,
+  Widget _buildTrickplayPreviewArea({
+    required TrickplayTile? singleTile,
+    required List<TrickplayTile?>? stripTiles,
+    required Duration seekPosition,
+    required double positionMs,
+    required double durationMs,
+    required double trackWidth,
   }) {
+    final scalePercent = _prefs.get(
+      UserPreferences.trickPlayPreviewScalePercent,
+    );
+    final verticalOffset = _prefs.get(UserPreferences.trickPlayVerticalOffset);
+    final followScrub = _prefs.get(
+      UserPreferences.trickPlayFollowScrubPosition,
+    );
+    final scale = scalePercent / 100;
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final displayWidth = (screenWidth * 0.4).clamp(240.0, 520.0).toDouble();
-    final displayHeight = displayWidth * (thumbHeight / thumbWidth);
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: displayWidth,
-          height: displayHeight,
-          decoration: BoxDecoration(
-            color: Colors.black,
-            borderRadius: AppRadius.circular(10),
-            border: Border.fromBorderSide(
-              ThemeRegistry.active.borders.cardBorder,
-            ),
-          ),
-          child: ClipRRect(
-            borderRadius: AppRadius.circular(9),
-            child: TrickplayTileImage(
-              sheet: NetworkImage(
-                imageUrl,
-                headers: headers.isEmpty ? null : headers,
-              ),
-              sourceRect: sourceRect,
-              thumbWidth: thumbWidth,
-              thumbHeight: thumbHeight,
-              tileWidth: tileWidth,
-              tileHeight: tileHeight,
+
+    Widget previewWidget;
+    double previewWidth;
+    if (stripTiles != null) {
+      final slotWidth =
+          (screenWidth * 0.12).clamp(80.0, 160.0).toDouble() * scale;
+      const spacing = AppSpacing.spaceXs;
+      previewWidth =
+          slotWidth * stripTiles.length + spacing * (stripTiles.length - 1);
+      previewWidget = TrickplayStrip(
+        slots: stripTiles,
+        timeLabel: _formatDuration(seekPosition),
+        slotWidth: slotWidth,
+        slotSpacing: spacing,
+      );
+    } else if (singleTile != null) {
+      previewWidth = (screenWidth * 0.4).clamp(240.0, 520.0).toDouble() * scale;
+      previewWidget = TrickplayPreview(
+        tile: singleTile,
+        timeLabel: _formatDuration(seekPosition),
+        displayWidth: previewWidth,
+      );
+    } else {
+      return const SizedBox.shrink();
+    }
+
+    const thumbRadius = 7.0;
+    final fraction = (positionMs / durationMs).clamp(0.0, 1.0);
+    final thumbX = thumbRadius + fraction * (trackWidth - 2 * thumbRadius);
+    final leftOffset = followScrub
+        ? (thumbX - previewWidth / 2)
+              .clamp(0.0, math.max(0.0, trackWidth - previewWidth))
+              .toDouble()
+        : (trackWidth - previewWidth) / 2;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.spaceSm),
+      child: Transform.translate(
+        offset: Offset(0, -verticalOffset.toDouble()),
+        child: SizedBox(
+          width: trackWidth > 0 ? trackWidth : null,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: Padding(
+              padding: EdgeInsets.only(left: leftOffset),
+              child: previewWidget,
             ),
           ),
         ),
-        const SizedBox(height: AppSpacing.spaceXs),
-        Text(
-          _formatDuration(position),
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: AppTypography.fontSizeXs,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
+      ),
     );
   }
 
-  ({
-    String url,
-    Map<String, String> headers,
-    Rect sourceRect,
-    double thumbWidth,
-    double thumbHeight,
-    int tileWidth,
-    int tileHeight,
-  })?
-  _getTrickplayTile(Duration position) {
+  TrickplayTile? _getTrickplayTile(Duration position) {
     if (!_prefs.get(UserPreferences.trickPlayEnabled)) return null;
 
     final info = _trickplayInfo;
@@ -4449,22 +4640,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     final itemId = _itemIdForQueueItem(item);
     if (itemId == null || itemId.isEmpty) return null;
 
-    final positionMs = position.inMilliseconds;
-    final tileIndex = positionMs ~/ info.interval;
-    final tilesPerImage = info.tilesPerImage;
-    final tileOffset = tileIndex % tilesPerImage;
-    final imageIndex = tileIndex ~/ tilesPerImage;
-
-    final col = tileOffset % info.tileWidth;
-    final row = tileOffset ~/ info.tileWidth;
-    final offsetX = (col * info.width).toDouble();
-    final offsetY = (row * info.height).toDouble();
-
+    final resolution = info.resolveTile(position);
     final trickplayClient = _clientForQueueItem(item);
     final url = trickplayClient.imageApi.getTrickplayTileImageUrl(
       itemId,
       width: info.width,
-      index: imageIndex,
+      index: resolution.imageIndex,
       mediaSourceId: _trickplayMediaSourceId,
     );
     final token = trickplayClient.accessToken;
@@ -4473,20 +4654,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         'Authorization': 'MediaBrowser Token="$token"',
     };
 
-    return (
-      url: url,
-      headers: headers,
-      sourceRect: Rect.fromLTWH(
-        offsetX,
-        offsetY,
-        info.width.toDouble(),
-        info.height.toDouble(),
-      ),
-      thumbWidth: info.width.toDouble(),
-      thumbHeight: info.height.toDouble(),
-      tileWidth: info.tileWidth,
-      tileHeight: info.tileHeight,
-    );
+    return TrickplayTile(url: url, headers: headers, resolution: resolution);
   }
 
   Widget _buildTvTransportRow() {

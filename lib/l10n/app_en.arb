@@ -3339,6 +3339,46 @@
   "@showPreviewThumbnailsWhenSeeking": {
     "description": "Description for trick play"
   },
+  "trickplayDisplayStyle": "Trickplay Style",
+  "@trickplayDisplayStyle": {
+    "description": "Setting for how the trickplay seek preview is displayed"
+  },
+  "trickplayDisplayStyleDescription": "Filmstrip pauses playback and shows several thumbnails while you scrub.",
+  "@trickplayDisplayStyleDescription": {
+    "description": "Description for the trickplay display style setting"
+  },
+  "trickplayDisplayStyleSingle": "Single Thumbnail",
+  "@trickplayDisplayStyleSingle": {
+    "description": "Trickplay display style option: one thumbnail at the scrub position"
+  },
+  "trickplayDisplayStyleStrip": "Filmstrip",
+  "@trickplayDisplayStyleStrip": {
+    "description": "Trickplay display style option: a row of 5 thumbnails around the scrub position"
+  },
+  "trickplayPreviewScale": "Preview Size",
+  "@trickplayPreviewScale": {
+    "description": "Setting for the size of the trickplay seek preview"
+  },
+  "trickplayVerticalOffset": "Preview Position",
+  "@trickplayVerticalOffset": {
+    "description": "Setting for the vertical position of the trickplay seek preview relative to the seekbar"
+  },
+  "trickplayFollowScrubPosition": "Follow Scrub Position",
+  "@trickplayFollowScrubPosition": {
+    "description": "Setting for whether the trickplay preview horizontally tracks the scrub handle"
+  },
+  "trickplayFollowScrubPositionSubtitle": "Preview slides along the seekbar as you scrub, instead of staying centered",
+  "@trickplayFollowScrubPositionSubtitle": {
+    "description": "Description for the trickplay follow-scrub-position setting"
+  },
+  "trickplayReplaceVideoWhileScrubbing": "Replace Video While Scrubbing",
+  "@trickplayReplaceVideoWhileScrubbing": {
+    "description": "Setting for whether the video is temporarily covered by the trickplay image while scrubbing"
+  },
+  "trickplayReplaceVideoWhileScrubbingSubtitle": "Shows the trickplay image full-screen until you settle on a position",
+  "@trickplayReplaceVideoWhileScrubbingSubtitle": {
+    "description": "Description for the trickplay replace-video-while-scrubbing setting"
+  },
   "showDescriptionOnPause": "Show Description on Pause",
   "@showDescriptionOnPause": {
     "description": "Setting for showing description on pause"

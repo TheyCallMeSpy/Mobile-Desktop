@@ -1389,8 +1389,37 @@ class UserPreferences extends ChangeNotifier {
     values: DesktopScrollWheelAction.values,
   );
 
+  // Trickplay is purely additive - when an item/server has no trickplay
+  // data, TrickplayInfo.fromItemData returns null and nothing renders
+  // regardless of this toggle, so there's no downside to defaulting it on.
   static final trickPlayEnabled = Preference(
     key: 'trick_play_enabled',
+    defaultValue: true,
+  );
+
+  static final trickPlayDisplayStyle = EnumPreference(
+    key: 'trickplay_display_style',
+    defaultValue: TrickplayDisplayStyle.single,
+    values: TrickplayDisplayStyle.values,
+  );
+
+  static final trickPlayPreviewScalePercent = Preference<int>(
+    key: 'trickplay_preview_scale_percent',
+    defaultValue: 100,
+  );
+
+  static final trickPlayVerticalOffset = Preference<int>(
+    key: 'trickplay_vertical_offset_px',
+    defaultValue: 0,
+  );
+
+  static final trickPlayFollowScrubPosition = Preference<bool>(
+    key: 'trickplay_follow_scrub_position',
+    defaultValue: false,
+  );
+
+  static final trickPlayReplaceVideoWhileScrubbing = Preference<bool>(
+    key: 'trickplay_replace_video_while_scrubbing',
     defaultValue: false,
   );
 
