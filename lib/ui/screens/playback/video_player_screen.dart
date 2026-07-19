@@ -139,9 +139,15 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   Duration? _pendingScrubSeekTarget;
   // Set only when Strip mode paused playback for the scrub. See _beginScrubIfNeeded.
   bool _wasPlayingBeforeScrubPause = false;
+  // True for a Strip-mode scrub's whole gesture; unlike
+  // _wasPlayingBeforeScrubPause, doesn't imply resuming afterward.
+  bool _isStripScrubActive = false;
   // Trickplay sheets already precached for the current item.
   final Set<int> _prefetchedTrickplayIndexes = {};
   bool _touchTrickplayPrefetchStarted = false;
+  // Timeline position under the mouse cursor for hover-to-peek; null unless
+  // hovering the seek track outside an active drag.
+  Duration? _hoverPosition;
   late ZoomMode _zoomMode;
   double _audioDelay = 0.0;
   double _subtitleDelay = 0.0;
@@ -2771,9 +2777,11 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   /// frozen timeline. Resumed in [_scheduleDebouncedScrubSeek]'s debounce callback.
   void _beginScrubIfNeeded() {
     if (_isSeeking) return;
-    if (_prefs.get(UserPreferences.trickPlayEnabled) &&
-        _prefs.get(UserPreferences.trickPlayDisplayStyle) ==
-            TrickplayDisplayStyle.strip) {
+    // Dragging fires PointerMoveEvents, not hover events, so stale
+    // _hoverPosition must be cleared or it flashes the wrong preview on drag end.
+    _hoverPosition = null;
+    if (_prefs.get(UserPreferences.trickPlayMode) == TrickplayMode.strip) {
+      _isStripScrubActive = true;
       _wasPlayingBeforeScrubPause = _state.isPlaying;
       if (_wasPlayingBeforeScrubPause) {
         _manager.pause();
@@ -2805,6 +2813,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
         _scrubSeekDebounceTimer = null;
         unawaited(_manager.seekTo(pendingTarget));
         _lastSeekTime = DateTime.now();
+        _isStripScrubActive = false;
         if (_wasPlayingBeforeScrubPause) {
           _wasPlayingBeforeScrubPause = false;
           unawaited(_manager.resume());
@@ -2822,6 +2831,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
   Future<void> _resumeWithConfiguredRewind() async {
+    // Guarded here (the one place every resume control funnels through)
+    // so a Strip-mode scrub's frozen timeline stays frozen. See _beginScrubIfNeeded.
+    if (_isStripScrubActive) return;
     final rewindMs = _prefs.get(UserPreferences.unpauseRewindDuration);
     if (rewindMs > 0) {
       final rewind = Duration(milliseconds: rewindMs);
@@ -2835,6 +2847,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   }
 
   void _togglePlayPause() {
+    // Pause is always safe here; the frozen-timeline guard lives centrally
+    // in _resumeWithConfiguredRewind.
     if (_state.isPlaying) {
       _manager.pause();
       return;
@@ -3657,34 +3671,30 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     );
   }
 
-  /// Optional full-bleed trickplay cover shown over the live video while
-  /// scrubbing (a responsiveness toggle, not tied to display style) -
-  /// audio keeps playing underneath, so scrubbing doesn't stutter it.
+  /// Full-bleed trickplay cover shown over the live video while scrubbing
+  /// in Full mode; audio keeps playing underneath. Scrub-only - hover uses
+  /// the small preview area instead (see _buildSeekbar's hoverActive).
   Widget _buildTrickplayVideoCover() {
     if (!_isSeeking) return const SizedBox.shrink();
-    if (!_prefs.get(UserPreferences.trickPlayReplaceVideoWhileScrubbing)) {
+    if (_prefs.get(UserPreferences.trickPlayMode) != TrickplayMode.full) {
       return const SizedBox.shrink();
     }
     final seekPosition = Duration(milliseconds: _seekValue.round());
     final tile = _getTrickplayTile(seekPosition);
     if (tile == null) return const SizedBox.shrink();
     return Positioned.fill(
-      child: ColoredBox(
-        color: Colors.black,
-        child: Center(
-          child: AspectRatio(
-            aspectRatio: tile.thumbWidth / tile.thumbHeight,
-            child: TrickplayTileImage(
-              sheet: CachedNetworkImageProvider(
-                tile.url,
-                headers: tile.headers.isEmpty ? null : tile.headers,
-              ),
-              sourceRect: tile.sourceRect,
-              thumbWidth: tile.thumbWidth,
-              thumbHeight: tile.thumbHeight,
-              tileWidth: tile.tileWidth,
-              tileHeight: tile.tileHeight,
-            ),
+      // Shared Trickplay widget so this stays in sync with the settings
+      // preview's Full-mode sample.
+      child: Trickplay(
+        fillFrame: true,
+        content: (_) => FittedBox(
+          // Matches the live video surface's own zoom mode so swapping
+          // to/from the cover doesn't change the framing.
+          fit: _zoomToFit(_zoomMode),
+          child: SizedBox(
+            width: tile.thumbWidth,
+            height: tile.thumbHeight,
+            child: _trickplayTileImage(tile),
           ),
         ),
       ),
@@ -4366,50 +4376,58 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                   position: livePosition,
                   duration: duration,
                 );
-                final displayStyle = _prefs.get(
-                  UserPreferences.trickPlayDisplayStyle,
-                );
-                final trickplayTile = _isSeeking
-                    ? _getTrickplayTile(seekPosition)
-                    : null;
-                final showStrip =
-                    trickplayTile != null &&
-                    displayStyle == TrickplayDisplayStyle.strip;
-                final stripTiles = showStrip
-                    ? TrickplayStripResolver.resolve(
-                            fakeTimelinePosition: seekPosition,
-                            totalDuration: duration,
-                            stepMs: math.max(
-                              _prefs.get(UserPreferences.skipForwardLength),
-                              1,
-                            ),
-                          )
-                          .map(
-                            (slot) => slot.targetPosition != null
-                                ? _getTrickplayTile(slot.targetPosition!)
-                                : null,
-                          )
-                          .toList(growable: false)
-                    : null;
+                final trickplayMode = _prefs.get(UserPreferences.trickPlayMode);
+                // Full mode's cover already is the trickplay display, so the
+                // small preview on top of it would be redundant.
+                final coverActive =
+                    _isSeeking && trickplayMode == TrickplayMode.full;
 
                 return LayoutBuilder(
                   builder: (context, seekbarConstraints) {
+                    final trackWidth = seekbarConstraints.maxWidth;
+                    // Hover previews like an active scrub would, just driven
+                    // by cursor position instead of the seek value.
+                    final hoverActive =
+                        !_isSeeking &&
+                        PlatformDetection.useDesktopUi &&
+                        _hoverPosition != null &&
+                        trickplayMode != TrickplayMode.disabled;
+                    final previewPosition = _isSeeking
+                        ? seekPosition
+                        : (hoverActive ? _hoverPosition : null);
+                    final previewTile =
+                        previewPosition != null && !coverActive
+                        ? _getTrickplayTile(previewPosition)
+                        : null;
+                    final previewPositionMs =
+                        previewPosition?.inMilliseconds.toDouble() ??
+                        positionMs;
+
                     return Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (trickplayTile != null)
+                        if (previewTile != null)
                           _buildTrickplayPreviewArea(
-                            singleTile: stripTiles == null
-                                ? trickplayTile
-                                : null,
-                            stripTiles: stripTiles,
-                            seekPosition: seekPosition,
-                            positionMs: positionMs,
+                            referenceTile: previewTile,
+                            isStrip: trickplayMode == TrickplayMode.strip,
+                            seekPosition: previewPosition!,
+                            totalDuration: duration,
+                            positionMs: previewPositionMs,
                             durationMs: durationMs,
-                            trackWidth: seekbarConstraints.maxWidth,
+                            trackWidth: trackWidth,
+                            // Seekbar's own time label already tracks the
+                            // scrub target live; hover has no such readout.
+                            showTimeLabel: !_isSeeking,
                           ),
-                        if (endsAt.isNotEmpty)
-                      Align(
+                        // maintainSize keeps this row's height reserved even
+                        // when empty, so the preview above it doesn't jump
+                        // down right at the end of the timeline.
+                        Visibility(
+                      visible: endsAt.isNotEmpty,
+                      maintainSize: true,
+                      maintainAnimation: true,
+                      maintainState: true,
+                      child: Align(
                         alignment: Alignment.centerRight,
                         child: Padding(
                           padding: const EdgeInsets.only(
@@ -4426,7 +4444,22 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                           ),
                         ),
                       ),
-                    Focus(
+                      ),
+                    // Scoped to just the track/thumb so hovering the preview
+                    // image or time labels below doesn't also trigger it.
+                    MouseRegion(
+                      opaque: false,
+                      onHover: PlatformDetection.useDesktopUi
+                          ? (event) => _handleSeekbarHover(
+                              event,
+                              trackWidth: trackWidth,
+                              duration: duration,
+                            )
+                          : null,
+                      onExit: PlatformDetection.useDesktopUi
+                          ? (_) => _clearSeekbarHover()
+                          : null,
+                      child: Focus(
                       focusNode: _tvSeekbarFocus,
                       onKeyEvent: (node, event) {
                         if (!PlatformDetection.isTV ||
@@ -4467,7 +4500,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                           data: SliderThemeData(
                             trackHeight: 4,
                             thumbShape: const RoundSliderThumbShape(
-                              enabledThumbRadius: 7,
+                              enabledThumbRadius:
+                                  TrickplayPreviewLayout.seekThumbRadius,
                             ),
                             overlayShape: const RoundSliderOverlayShape(
                               overlayRadius: 14,
@@ -4523,6 +4557,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                           ),
                         ),
                       ),
+                      ),
                     ),
                     Padding(
                       padding: const EdgeInsets.symmetric(
@@ -4553,7 +4588,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
                       ),
                     ),
                   ],
-                );
+                    );
                   },
                 );
               },
@@ -4564,78 +4599,197 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     );
   }
 
+  /// Converts a raw pixel X on the seek track into the Duration it
+  /// represents. Used only by hover.
+  Duration _durationForTrackX(
+    double localX,
+    double trackWidth,
+    Duration duration,
+  ) {
+    const thumbRadius = TrickplayPreviewLayout.seekThumbRadius;
+    final usable = math.max(trackWidth - 2 * thumbRadius, 1.0);
+    final fraction = ((localX - thumbRadius) / usable).clamp(0.0, 1.0);
+    return Duration(
+      milliseconds: (fraction * duration.inMilliseconds).round(),
+    );
+  }
+
+  void _handleSeekbarHover(
+    PointerHoverEvent event, {
+    required double trackWidth,
+    required Duration duration,
+  }) {
+    if (_isSeeking || duration <= Duration.zero) return;
+    final position = _durationForTrackX(
+      event.localPosition.dx,
+      trackWidth,
+      duration,
+    );
+    if (position != _hoverPosition) setState(() => _hoverPosition = position);
+  }
+
+  void _clearSeekbarHover() {
+    if (_hoverPosition != null) setState(() => _hoverPosition = null);
+  }
+
   Widget _buildTrickplayPreviewArea({
-    required TrickplayTile? singleTile,
-    required List<TrickplayTile?>? stripTiles,
+    required TrickplayTile referenceTile,
+    required bool isStrip,
     required Duration seekPosition,
+    required Duration totalDuration,
     required double positionMs,
     required double durationMs,
     required double trackWidth,
+    required bool showTimeLabel,
   }) {
+    final timeLabel = showTimeLabel ? _formatDuration(seekPosition) : null;
     final scalePercent = _prefs.get(
       UserPreferences.trickPlayPreviewScalePercent,
     );
-    final verticalOffset = _prefs.get(UserPreferences.trickPlayVerticalOffset);
     final followScrub = _prefs.get(
       UserPreferences.trickPlayFollowScrubPosition,
     );
-    final scale = scalePercent / 100;
-    final screenWidth = MediaQuery.sizeOf(context).width;
 
-    Widget previewWidget;
-    double previewWidth;
-    if (stripTiles != null) {
-      final slotWidth =
-          (screenWidth * 0.12).clamp(80.0, 160.0).toDouble() * scale;
-      const spacing = AppSpacing.spaceXs;
-      previewWidth =
-          slotWidth * stripTiles.length + spacing * (stripTiles.length - 1);
-      previewWidget = TrickplayStrip(
-        slots: stripTiles,
-        timeLabel: _formatDuration(seekPosition),
-        slotWidth: slotWidth,
-        slotSpacing: spacing,
-      );
-    } else if (singleTile != null) {
-      previewWidth = (screenWidth * 0.4).clamp(240.0, 520.0).toDouble() * scale;
-      previewWidget = TrickplayPreview(
-        tile: singleTile,
-        timeLabel: _formatDuration(seekPosition),
-        displayWidth: previewWidth,
-      );
-    } else {
-      return const SizedBox.shrink();
-    }
+    // Sized via TrickplayPreviewLayout.resolveTileSize (shared with the
+    // settings preview) rather than the sheet's native pixel width, so the
+    // on-screen size doesn't depend on whatever resolution the server generated.
+    final tileSize = TrickplayPreviewLayout.resolveTileSize(
+      trackWidth: trackWidth,
+      scalePercent: scalePercent,
+      aspect: referenceTile.thumbHeight / referenceTile.thumbWidth,
+      maxHeightBudget:
+          MediaQuery.sizeOf(context).height -
+          TrickplayPreviewLayout.verticalTravelBottomMargin,
+    );
+    final tileWidth = tileSize.width;
+    final tileHeight = tileSize.height;
+    // Travel budget must derive from the whole preview's height (tile +
+    // label), not just the tile, or 100% pushes the label past the screen top.
+    final previewHeight = TrickplayPreviewLayout.resolvePreviewHeight(
+      tileHeight: tileHeight,
+      labelSpacing: AppSpacing.spaceXs,
+      hasLabel: timeLabel != null,
+    );
+    // Same screen-height-derived travel budget the settings preview uses,
+    // so a given Vertical Position % moves the preview the same distance in both.
+    final verticalTravel = TrickplayPreviewLayout.resolveVerticalTravel(
+      _prefs.get(UserPreferences.trickPlayVerticalPositionPercent),
+      maxTravel: math.max(
+        MediaQuery.sizeOf(context).height -
+            previewHeight -
+            TrickplayPreviewLayout.verticalTravelBottomMargin,
+        0.0,
+      ),
+    );
+    final mainTileLeft = TrickplayPreviewLayout.resolveSingleLeft(
+      positionMs: positionMs,
+      durationMs: durationMs,
+      trackWidth: trackWidth,
+      tileWidth: tileWidth,
+      followScrub: followScrub,
+    );
 
-    const thumbRadius = 7.0;
-    final fraction = (positionMs / durationMs).clamp(0.0, 1.0);
-    final thumbX = thumbRadius + fraction * (trackWidth - 2 * thumbRadius);
-    final leftOffset = followScrub
-        ? (thumbX - previewWidth / 2)
-              .clamp(0.0, math.max(0.0, trackWidth - previewWidth))
-              .toDouble()
-        : (trackWidth - previewWidth) / 2;
+    // Single mode is just a Strip with no wing slots (0/0), sharing one
+    // spawn/chrome path via TrickplayPreviewLayout.resolveStrip.
+    // overflowMargin matches the bottom overlay's spaceLg padding, since
+    // nothing clips the OverflowBox tighter than the player's outer Stack.
+    const spacing = AppSpacing.spaceXs;
+    final stripLayout = isStrip
+        ? TrickplayPreviewLayout.resolveStrip(
+            mainTileLeft: mainTileLeft,
+            trackWidth: trackWidth,
+            tileWidth: tileWidth,
+            spacing: spacing,
+            overflowMargin: AppSpacing.spaceLg,
+          )
+        : TrickplayStripLayout(
+            leftCount: 0,
+            rightCount: 0,
+            leftOffset: mainTileLeft,
+          );
+    final leftOffset = stripLayout.leftOffset;
+    // Reuses Skip Forward Length as the filmstrip's per-slot time gap -
+    // there's no dedicated trickplay-step setting, and it keeps wing slots
+    // lined up with where a skip-forward press would land.
+    final resolvedSlots = TrickplayStripResolver.resolve(
+      fakeTimelinePosition: seekPosition,
+      totalDuration: totalDuration,
+      stepMs: math.max(_prefs.get(UserPreferences.skipForwardLength), 1),
+      slotCount: stripLayout.slotCount,
+      highlightIndex: stripLayout.highlightIndex,
+    );
+    final slotsByIndex = {
+      for (final slot in resolvedSlots) slot.slotIndex: slot,
+    };
+    final previewWidget = Trickplay(
+      leftCount: stripLayout.leftCount,
+      rightCount: stripLayout.rightCount,
+      timeLabel: timeLabel,
+      tileWidth: tileWidth,
+      tileHeight: tileHeight,
+      slotSpacing: spacing,
+      content: (slotIndex) {
+        // Highlight slot already has its tile resolved by the caller.
+        if (slotIndex == 0) return _trickplayTileImage(referenceTile);
+        final target = slotsByIndex[slotIndex]?.targetPosition;
+        if (target == null) return null;
+        final tile = _getTrickplayTile(target);
+        return tile == null ? null : _trickplayTileImage(tile);
+      },
+    );
 
+    // Lets the strip's wing slots run past the screen edge instead of
+    // clipping/warning - the strip is anchored on the highlighted tile,
+    // not clamped to the track.
+    final allowOverflow = isStrip;
+
+    // Transform, not Padding, since EdgeInsets forbids the negative values
+    // needed to shift wing slots left of x=0.
+    final positioned = Transform.translate(
+      offset: Offset(leftOffset, 0),
+      child: previewWidget,
+    );
+
+    // OverflowBox needs an explicit finite size from its parent; the
+    // enclosing shrink-wrapped Column hands unbounded height otherwise.
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.spaceSm),
       child: Transform.translate(
-        offset: Offset(0, -verticalOffset.toDouble()),
+        offset: Offset(0, -verticalTravel),
         child: SizedBox(
           width: trackWidth > 0 ? trackWidth : null,
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: Padding(
-              padding: EdgeInsets.only(left: leftOffset),
-              child: previewWidget,
-            ),
-          ),
+          height: previewHeight,
+          child: allowOverflow
+              ? OverflowBox(
+                  minWidth: 0,
+                  maxWidth: double.infinity,
+                  alignment: Alignment.topLeft,
+                  child: positioned,
+                )
+              : Align(alignment: Alignment.topLeft, child: positioned),
         ),
       ),
     );
   }
 
+  Widget _trickplayTileImage(TrickplayTile tile) {
+    return TrickplayTileImage(
+      sheet: CachedNetworkImageProvider(
+        tile.url,
+        headers: tile.headers.isEmpty ? null : tile.headers,
+      ),
+      sourceRect: tile.sourceRect,
+      thumbWidth: tile.thumbWidth,
+      thumbHeight: tile.thumbHeight,
+      tileWidth: tile.tileWidth,
+      tileHeight: tile.tileHeight,
+    );
+  }
+
   TrickplayTile? _getTrickplayTile(Duration position) {
-    if (!_prefs.get(UserPreferences.trickPlayEnabled)) return null;
+    if (_prefs.get(UserPreferences.trickPlayMode) == TrickplayMode.disabled) {
+      return null;
+    }
 
     final info = _trickplayInfo;
     if (info == null || !info.isValid) return null;
@@ -4644,7 +4798,14 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     final itemId = _itemIdForQueueItem(item);
     if (itemId == null || itemId.isEmpty) return null;
 
-    final resolution = info.resolveTile(position);
+    // Clamp to the last real millisecond at/past the end, or a duration
+    // landing exactly on a sheet boundary resolves one sheet past the last
+    // one that exists (a likely 404). Mirrors TrickplayPrefetchPlanner._lastSheetIndex.
+    final duration = _state.duration;
+    final resolvePosition = duration > Duration.zero && position >= duration
+        ? Duration(milliseconds: duration.inMilliseconds - 1)
+        : position;
+    final resolution = info.resolveTile(resolvePosition);
     final trickplayClient = _clientForQueueItem(item);
     final url = trickplayClient.imageApi.getTrickplayTileImageUrl(
       itemId,
