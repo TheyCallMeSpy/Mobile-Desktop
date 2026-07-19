@@ -723,8 +723,11 @@ class _SliderPreferenceTileState extends State<SliderPreferenceTile> {
                       )
                     : null,
                 title: Text(widget.title, style: _kSettingsTitleTextStyle),
+                // stretch, not start: CupertinoSlider has a fixed 176px
+                // render width under loose constraints, so start-aligned
+                // left it stopping mid-row on the Apple idiom.
                 subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (widget.description != null)
                       Text(
@@ -743,7 +746,9 @@ class _SliderPreferenceTileState extends State<SliderPreferenceTile> {
                           fontSize: _kSettingsSubtitleTextStyle.fontSize,
                           color: invert
                               ? AppColors.black.withValues(alpha: 0.54)
-                              : AppColorScheme.onSurface.withValues(alpha: 0.7),
+                              : AppColorScheme.onSurface.withValues(
+                                  alpha: 0.7,
+                                ),
                         ),
                       ),
                     AppUiIdiomResolver.isApple

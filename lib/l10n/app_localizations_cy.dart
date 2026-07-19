@@ -2401,13 +2401,6 @@ class AppLocalizationsCy extends AppLocalizations {
       'Dangos mân-luniau rhagolwg wrth geisio';
 
   @override
-  String get trickplayDisplayStyle => 'Trickplay Style';
-
-  @override
-  String get trickplayDisplayStyleDescription =>
-      'Filmstrip pauses playback and shows several thumbnails while you scrub.';
-
-  @override
   String get trickplayDisplayStyleSingle => 'Single Thumbnail';
 
   @override
@@ -2427,12 +2420,11 @@ class AppLocalizationsCy extends AppLocalizations {
       'Preview slides along the seekbar as you scrub, instead of staying centered';
 
   @override
-  String get trickplayReplaceVideoWhileScrubbing =>
-      'Replace Video While Scrubbing';
+  String get trickplayModeFull => 'Full Screen';
 
   @override
-  String get trickplayReplaceVideoWhileScrubbingSubtitle =>
-      'Shows the trickplay image full-screen until you settle on a position';
+  String get trickplaySettingsPreviewHint =>
+      'Drag the slider to preview scrubbing';
   @override
   String get showDescriptionOnPause => 'Dangos Disgrifiad ar Saib';
 

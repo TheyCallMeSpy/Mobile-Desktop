@@ -3339,14 +3339,6 @@
   "@showPreviewThumbnailsWhenSeeking": {
     "description": "Description for trick play"
   },
-  "trickplayDisplayStyle": "Trickplay Style",
-  "@trickplayDisplayStyle": {
-    "description": "Setting for how the trickplay seek preview is displayed"
-  },
-  "trickplayDisplayStyleDescription": "Filmstrip pauses playback and shows several thumbnails while you scrub.",
-  "@trickplayDisplayStyleDescription": {
-    "description": "Description for the trickplay display style setting"
-  },
   "trickplayDisplayStyleSingle": "Single Thumbnail",
   "@trickplayDisplayStyleSingle": {
     "description": "Trickplay display style option: one thumbnail at the scrub position"
@@ -3354,6 +3346,14 @@
   "trickplayDisplayStyleStrip": "Filmstrip",
   "@trickplayDisplayStyleStrip": {
     "description": "Trickplay display style option: a row of 5 thumbnails around the scrub position"
+  },
+  "trickplayModeFull": "Full Screen",
+  "@trickplayModeFull": {
+    "description": "Trickplay mode option: temporarily replaces the video with the trickplay image while scrubbing"
+  },
+  "trickplaySettingsPreviewHint": "Drag the slider to preview scrubbing",
+  "@trickplaySettingsPreviewHint": {
+    "description": "Hint shown below the live trickplay settings preview"
   },
   "trickplayPreviewScale": "Preview Size",
   "@trickplayPreviewScale": {
@@ -3370,14 +3370,6 @@
   "trickplayFollowScrubPositionSubtitle": "Preview slides along the seekbar as you scrub, instead of staying centered",
   "@trickplayFollowScrubPositionSubtitle": {
     "description": "Description for the trickplay follow-scrub-position setting"
-  },
-  "trickplayReplaceVideoWhileScrubbing": "Replace Video While Scrubbing",
-  "@trickplayReplaceVideoWhileScrubbing": {
-    "description": "Setting for whether the video is temporarily covered by the trickplay image while scrubbing"
-  },
-  "trickplayReplaceVideoWhileScrubbingSubtitle": "Shows the trickplay image full-screen until you settle on a position",
-  "@trickplayReplaceVideoWhileScrubbingSubtitle": {
-    "description": "Description for the trickplay replace-video-while-scrubbing setting"
   },
   "showDescriptionOnPause": "Show Description on Pause",
   "@showDescriptionOnPause": {

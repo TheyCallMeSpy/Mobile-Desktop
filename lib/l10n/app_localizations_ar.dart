@@ -2390,13 +2390,6 @@ class AppLocalizationsAr extends AppLocalizations {
       'إظهار الصور المصغرة للمعاينة عند البحث';
 
   @override
-  String get trickplayDisplayStyle => 'Trickplay Style';
-
-  @override
-  String get trickplayDisplayStyleDescription =>
-      'Filmstrip pauses playback and shows several thumbnails while you scrub.';
-
-  @override
   String get trickplayDisplayStyleSingle => 'Single Thumbnail';
 
   @override
@@ -2416,12 +2409,11 @@ class AppLocalizationsAr extends AppLocalizations {
       'Preview slides along the seekbar as you scrub, instead of staying centered';
 
   @override
-  String get trickplayReplaceVideoWhileScrubbing =>
-      'Replace Video While Scrubbing';
+  String get trickplayModeFull => 'Full Screen';
 
   @override
-  String get trickplayReplaceVideoWhileScrubbingSubtitle =>
-      'Shows the trickplay image full-screen until you settle on a position';
+  String get trickplaySettingsPreviewHint =>
+      'Drag the slider to preview scrubbing';
   @override
   String get showDescriptionOnPause => 'إظهار الوصف عند الإيقاف المؤقت';
 

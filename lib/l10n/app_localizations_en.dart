@@ -2364,17 +2364,17 @@ class AppLocalizationsEn extends AppLocalizations {
       'Show preview thumbnails when seeking';
 
   @override
-  String get trickplayDisplayStyle => 'Trickplay Style';
-
-  @override
-  String get trickplayDisplayStyleDescription =>
-      'Filmstrip pauses playback and shows several thumbnails while you scrub.';
-
-  @override
   String get trickplayDisplayStyleSingle => 'Single Thumbnail';
 
   @override
   String get trickplayDisplayStyleStrip => 'Filmstrip';
+
+  @override
+  String get trickplayModeFull => 'Full Screen';
+
+  @override
+  String get trickplaySettingsPreviewHint =>
+      'Drag the slider to preview scrubbing';
 
   @override
   String get trickplayPreviewScale => 'Preview Size';
@@ -2388,14 +2388,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get trickplayFollowScrubPositionSubtitle =>
       'Preview slides along the seekbar as you scrub, instead of staying centered';
-
-  @override
-  String get trickplayReplaceVideoWhileScrubbing =>
-      'Replace Video While Scrubbing';
-
-  @override
-  String get trickplayReplaceVideoWhileScrubbingSubtitle =>
-      'Shows the trickplay image full-screen until you settle on a position';
 
   @override
   String get showDescriptionOnPause => 'Show Description on Pause';
@@ -13366,6 +13358,17 @@ class AppLocalizationsEnGb extends AppLocalizationsEn {
   String loggedInAs(String username) {
     return 'Logged in as: $username';
   }
+
+  @override
+  String get discoverRows => 'Discover Rows';
+
+  @override
+  String get discoverRowsDescriptionPlugin =>
+      'Drag to reorder. Enable or disable rows. Enabled row order syncs with the Moonfin plugin.';
+
+  @override
+  String get discoverRowsDescription =>
+      'Drag to reorder. Enable or disable rows.';
 
   @override
   String get enabled => 'Enabled';

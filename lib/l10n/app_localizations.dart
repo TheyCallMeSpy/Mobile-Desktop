@@ -4288,18 +4288,6 @@ abstract class AppLocalizations {
   /// **'Show preview thumbnails when seeking'**
   String get showPreviewThumbnailsWhenSeeking;
 
-  /// Setting for how the trickplay seek preview is displayed
-  ///
-  /// In en, this message translates to:
-  /// **'Trickplay Style'**
-  String get trickplayDisplayStyle;
-
-  /// Description for the trickplay display style setting
-  ///
-  /// In en, this message translates to:
-  /// **'Filmstrip pauses playback and shows several thumbnails while you scrub.'**
-  String get trickplayDisplayStyleDescription;
-
   /// Trickplay display style option: one thumbnail at the scrub position
   ///
   /// In en, this message translates to:
@@ -4311,6 +4299,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Filmstrip'**
   String get trickplayDisplayStyleStrip;
+
+  /// Trickplay mode option: temporarily replaces the video with the trickplay image while scrubbing
+  ///
+  /// In en, this message translates to:
+  /// **'Full Screen'**
+  String get trickplayModeFull;
+
+  /// Hint shown below the live trickplay settings preview
+  ///
+  /// In en, this message translates to:
+  /// **'Drag the slider to preview scrubbing'**
+  String get trickplaySettingsPreviewHint;
 
   /// Setting for the size of the trickplay seek preview
   ///
@@ -4335,18 +4335,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Preview slides along the seekbar as you scrub, instead of staying centered'**
   String get trickplayFollowScrubPositionSubtitle;
-
-  /// Setting for whether the video is temporarily covered by the trickplay image while scrubbing
-  ///
-  /// In en, this message translates to:
-  /// **'Replace Video While Scrubbing'**
-  String get trickplayReplaceVideoWhileScrubbing;
-
-  /// Description for the trickplay replace-video-while-scrubbing setting
-  ///
-  /// In en, this message translates to:
-  /// **'Shows the trickplay image full-screen until you settle on a position'**
-  String get trickplayReplaceVideoWhileScrubbingSubtitle;
 
   /// Setting for showing description on pause
   ///

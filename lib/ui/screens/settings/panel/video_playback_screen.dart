@@ -33,54 +33,6 @@ class _VideoPlaybackScreen extends StatelessWidget {
                   ZoomMode.stretch => l10n.stretch,
                 },
               ),
-              SwitchPreferenceTile(
-                preference: UserPreferences.trickPlayEnabled,
-                title: l10n.trickPlay,
-                subtitle: l10n.showPreviewThumbnailsWhenSeeking,
-                icon: Icons.image_search,
-              ),
-              EnumPreferenceTile<TrickplayDisplayStyle>(
-                preference: UserPreferences.trickPlayDisplayStyle,
-                title: l10n.trickplayDisplayStyle,
-                description: l10n.trickplayDisplayStyleDescription,
-                icon: Icons.view_carousel_outlined,
-                labelOf: (v) => switch (v) {
-                  TrickplayDisplayStyle.single =>
-                    l10n.trickplayDisplayStyleSingle,
-                  TrickplayDisplayStyle.strip =>
-                    l10n.trickplayDisplayStyleStrip,
-                },
-              ),
-              SliderPreferenceTile(
-                preference: UserPreferences.trickPlayPreviewScalePercent,
-                title: l10n.trickplayPreviewScale,
-                icon: Icons.photo_size_select_large_outlined,
-                min: 50,
-                max: 200,
-                divisions: 15,
-                labelOf: (v) => l10n.percentValue(v),
-              ),
-              SliderPreferenceTile(
-                preference: UserPreferences.trickPlayVerticalOffset,
-                title: l10n.trickplayVerticalOffset,
-                icon: Icons.height,
-                min: -80,
-                max: 80,
-                divisions: 16,
-                labelOf: (v) => '$v px',
-              ),
-              SwitchPreferenceTile(
-                preference: UserPreferences.trickPlayFollowScrubPosition,
-                title: l10n.trickplayFollowScrubPosition,
-                subtitle: l10n.trickplayFollowScrubPositionSubtitle,
-                icon: Icons.swipe,
-              ),
-              SwitchPreferenceTile(
-                preference: UserPreferences.trickPlayReplaceVideoWhileScrubbing,
-                title: l10n.trickplayReplaceVideoWhileScrubbing,
-                subtitle: l10n.trickplayReplaceVideoWhileScrubbingSubtitle,
-                icon: Icons.switch_video_outlined,
-              ),
               if (PlatformDetection.useDesktopUi)
                 EnumPreferenceTile<DesktopScrollWheelAction>(
                   preference: UserPreferences.desktopScrollWheelAction,
@@ -159,6 +111,49 @@ class _VideoPlaybackScreen extends StatelessWidget {
                   subtitle: l10n.osdLockButtonDescription,
                   icon: Icons.lock,
                 ),
+            ],
+          ),
+
+          _SectionHeader(l10n.trickPlay),
+          adaptiveListSection(
+            children: [
+              const TrickplaySettingsPreview(),
+              EnumPreferenceTile<TrickplayMode>(
+                preference: UserPreferences.trickPlayMode,
+                title: l10n.trickPlay,
+                description: l10n.showPreviewThumbnailsWhenSeeking,
+                icon: Icons.image_search,
+                labelOf: (v) => switch (v) {
+                  TrickplayMode.disabled => l10n.disabled,
+                  TrickplayMode.single => l10n.trickplayDisplayStyleSingle,
+                  TrickplayMode.strip => l10n.trickplayDisplayStyleStrip,
+                  TrickplayMode.full => l10n.trickplayModeFull,
+                },
+              ),
+              SliderPreferenceTile(
+                preference: UserPreferences.trickPlayPreviewScalePercent,
+                title: l10n.trickplayPreviewScale,
+                icon: Icons.photo_size_select_large_outlined,
+                min: 10,
+                max: 100,
+                divisions: 9,
+                labelOf: (v) => l10n.percentValue(v),
+              ),
+              SliderPreferenceTile(
+                preference: UserPreferences.trickPlayVerticalPositionPercent,
+                title: l10n.trickplayVerticalOffset,
+                icon: Icons.height,
+                min: 0,
+                max: 100,
+                divisions: 10,
+                labelOf: (v) => l10n.percentValue(v),
+              ),
+              SwitchPreferenceTile(
+                preference: UserPreferences.trickPlayFollowScrubPosition,
+                title: l10n.trickplayFollowScrubPosition,
+                subtitle: l10n.trickplayFollowScrubPositionSubtitle,
+                icon: Icons.swipe,
+              ),
             ],
           ),
 
