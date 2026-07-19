@@ -2093,7 +2093,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   /// full-title prefetch, plus both platforms get a 1-sheet-ahead trickle
   /// as playback advances.
   void _handleTrickplayAmbientPrefetch(Duration position) {
-    if (!_prefs.get(UserPreferences.trickPlayEnabled)) return;
+    if (_prefs.get(UserPreferences.trickPlayMode) == TrickplayMode.disabled) {
+      return;
+    }
     final info = _trickplayInfo;
     if (info == null || !info.isValid) return;
     final duration = _state.duration;
@@ -2134,7 +2136,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   /// since a remote can't jump anywhere the way a drag can.
   void _prefetchTrickplayDirectional(Duration position, {required bool forward}) {
     if (!PlatformDetection.isTV) return;
-    if (!_prefs.get(UserPreferences.trickPlayEnabled)) return;
+    if (_prefs.get(UserPreferences.trickPlayMode) == TrickplayMode.disabled) {
+      return;
+    }
     final info = _trickplayInfo;
     final duration = _state.duration;
     if (info == null || !info.isValid || duration <= Duration.zero) return;

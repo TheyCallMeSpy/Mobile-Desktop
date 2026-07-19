@@ -262,14 +262,15 @@ const double kBannerAspectRatio = 1000 / 185;
 /// keep resizing banners with no way to change them.
 const double kBannerCardHeight = 110;
 
-/// How the seek preview thumbnail is displayed while scrubbing.
-///
-/// [single] shows one thumbnail at the scrub position (the original
-/// behavior). [strip] shows a Netflix-style filmstrip of 5 fixed thumbnail
-/// slots centered on the scrub position, pausing playback while active.
-enum TrickplayDisplayStyle {
+/// [single] shows one thumbnail at the scrub position. [strip] shows a
+/// Netflix-style filmstrip spanning the scrub position, pausing playback
+/// while active. [full] temporarily replaces the video with the trickplay
+/// image while scrubbing.
+enum TrickplayMode {
+  disabled,
   single,
   strip,
+  full,
 }
 
 enum ImageType {

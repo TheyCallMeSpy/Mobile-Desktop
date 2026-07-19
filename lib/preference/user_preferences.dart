@@ -1389,18 +1389,12 @@ class UserPreferences extends ChangeNotifier {
     values: DesktopScrollWheelAction.values,
   );
 
-  // Trickplay is purely additive - when an item/server has no trickplay
-  // data, TrickplayInfo.fromItemData returns null and nothing renders
-  // regardless of this toggle, so there's no downside to defaulting it on.
-  static final trickPlayEnabled = Preference(
-    key: 'trick_play_enabled',
-    defaultValue: true,
-  );
-
-  static final trickPlayDisplayStyle = EnumPreference(
-    key: 'trickplay_display_style',
-    defaultValue: TrickplayDisplayStyle.single,
-    values: TrickplayDisplayStyle.values,
+  // Defaults on (Single) - purely additive, since items/servers with no
+  // trickplay data render nothing regardless of this setting.
+  static final trickPlayMode = EnumPreference(
+    key: 'trickplay_mode',
+    defaultValue: TrickplayMode.single,
+    values: TrickplayMode.values,
   );
 
   static final trickPlayPreviewScalePercent = Preference<int>(
@@ -1408,18 +1402,15 @@ class UserPreferences extends ChangeNotifier {
     defaultValue: 100,
   );
 
-  static final trickPlayVerticalOffset = Preference<int>(
-    key: 'trickplay_vertical_offset_px',
+  // 0-100%, not a raw pixel offset, so it can't push the preview off
+  // whatever space is actually available in a given canvas.
+  static final trickPlayVerticalPositionPercent = Preference<int>(
+    key: 'trickplay_vertical_position_percent',
     defaultValue: 0,
   );
 
   static final trickPlayFollowScrubPosition = Preference<bool>(
     key: 'trickplay_follow_scrub_position',
-    defaultValue: false,
-  );
-
-  static final trickPlayReplaceVideoWhileScrubbing = Preference<bool>(
-    key: 'trickplay_replace_video_while_scrubbing',
     defaultValue: false,
   );
 
