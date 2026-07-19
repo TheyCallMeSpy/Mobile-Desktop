@@ -71,5 +71,72 @@ void main() {
       expect(left.imageIndex, 0);
       expect(center.imageIndex, 1);
     });
+
+    test('asymmetric highlightIndex spawns more slots on one side', () {
+      // Highlighted tile near the left edge of the screen: 1 slot fits to
+      // its left, 4 fit to its right.
+      final slots = TrickplayStripResolver.resolve(
+        fakeTimelinePosition: const Duration(minutes: 5),
+        totalDuration: totalDuration,
+        stepMs: stepMs,
+        slotCount: 6,
+        highlightIndex: 1,
+      );
+      expect(slots.map((s) => s.slotIndex), [-1, 0, 1, 2, 3, 4]);
+      expect(slots[1].targetPosition, const Duration(minutes: 5));
+    });
+
+    test('highlightIndex is clamped into range rather than throwing', () {
+      final slots = TrickplayStripResolver.resolve(
+        fakeTimelinePosition: const Duration(minutes: 5),
+        totalDuration: totalDuration,
+        stepMs: stepMs,
+        slotCount: 5,
+        highlightIndex: 99,
+      );
+      expect(slots.map((s) => s.slotIndex), [-4, -3, -2, -1, 0]);
+      expect(slots[4].targetPosition, const Duration(minutes: 5));
+    });
+
+    test(
+      'slotIndex (the widget key) stays stable across a continuous drag '
+      'while targetPosition does not - two resolves a few ms apart, same '
+      'slotCount/highlightIndex, should be keyable without churn',
+      () {
+        final before = TrickplayStripResolver.resolve(
+          fakeTimelinePosition: const Duration(minutes: 5),
+          totalDuration: totalDuration,
+          stepMs: stepMs,
+        );
+        // Simulates the next pointer-move sample of a drag: the position
+        // ticks forward by a small amount, well under one stepMs, so the
+        // slot grid (slotCount/highlightIndex) doesn't reshuffle.
+        final after = TrickplayStripResolver.resolve(
+          fakeTimelinePosition: const Duration(
+            milliseconds: 5 * 60 * 1000 + 16,
+          ),
+          totalDuration: totalDuration,
+          stepMs: stepMs,
+        );
+        // The key that should be used (slotIndex) is identical frame to
+        // frame - Flutter can match old elements to new ones by key and
+        // update their content in place, no teardown/rebuild.
+        expect(
+          after.map((s) => s.slotIndex),
+          before.map((s) => s.slotIndex),
+        );
+        // The key that was previously (incorrectly) used - absolute
+        // target position - differs for every single slot despite nothing
+        // structurally changing, which is exactly what caused every
+        // element to be torn down and reinflated on nearly every frame of
+        // a drag.
+        for (var i = 0; i < before.length; i++) {
+          expect(
+            after[i].targetPosition!.inMilliseconds,
+            isNot(before[i].targetPosition!.inMilliseconds),
+          );
+        }
+      },
+    );
   });
 }

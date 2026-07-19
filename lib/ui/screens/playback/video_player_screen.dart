@@ -19,8 +19,7 @@ import 'package:window_manager/window_manager.dart';
 
 import '../../../util/fullscreen_helper.dart';
 import '../../widgets/playback/seek_icons.dart';
-import '../../widgets/playback/trickplay_preview.dart';
-import '../../widgets/playback/trickplay_strip.dart';
+import '../../widgets/playback/trickplay.dart';
 import '../../widgets/playback/trickplay_tile_image.dart';
 
 import '../../../playback/html_video_backend.dart';
@@ -34,6 +33,7 @@ import '../../../data/repositories/item_mutation_repository.dart';
 import '../../../data/models/media_segment.dart';
 import '../../../data/models/trickplay_info.dart';
 import '../../../data/models/trickplay_prefetch_planner.dart';
+import '../../../data/models/trickplay_preview_layout.dart';
 import '../../../data/models/trickplay_strip_resolution.dart';
 import '../../../data/services/cast/cast_service.dart';
 import '../../../data/services/cast/cast_target.dart';
