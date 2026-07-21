@@ -4653,13 +4653,13 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     // Sized via TrickplayPreviewLayout.resolveTileSize (shared with the
     // settings preview) rather than the sheet's native pixel width, so the
     // on-screen size doesn't depend on whatever resolution the server generated.
+    final screenHeight = MediaQuery.sizeOf(context).height;
     final tileSize = TrickplayPreviewLayout.resolveTileSize(
       trackWidth: trackWidth,
       scalePercent: scalePercent,
       aspect: referenceTile.thumbHeight / referenceTile.thumbWidth,
       maxHeightBudget:
-          MediaQuery.sizeOf(context).height -
-          TrickplayPreviewLayout.verticalTravelBottomMargin,
+          screenHeight - TrickplayPreviewLayout.verticalTravelBottomMargin,
     );
     final tileWidth = tileSize.width;
     final tileHeight = tileSize.height;
@@ -4675,7 +4675,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     final verticalTravel = TrickplayPreviewLayout.resolveVerticalTravel(
       _prefs.get(UserPreferences.trickPlayVerticalPositionPercent),
       maxTravel: math.max(
-        MediaQuery.sizeOf(context).height -
+        screenHeight -
             previewHeight -
             TrickplayPreviewLayout.verticalTravelBottomMargin,
         0.0,
@@ -4772,11 +4772,28 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
     );
   }
 
+  // A sheet is a grid of every tile at once (e.g. a 10x10 grid of 320x180
+  // thumbnails is ~5.8MP), but only one cropped tile is ever shown. Decoding
+  // it uncapped costs several hundred ms on modest hardware and visibly
+  // competes with the UI thread. Capping to the sheet's own native size is a
+  // no-op; only sheets larger than that get downsampled.
+  static const _trickplaySheetMaxDecodeEdge = 1600.0;
+
   Widget _trickplayTileImage(TrickplayTile tile) {
+    final sheetWidth = tile.thumbWidth * tile.tileWidth;
+    final sheetHeight = tile.thumbHeight * tile.tileHeight;
+    final longEdge = math.max(sheetWidth, sheetHeight);
+    final scale = longEdge > _trickplaySheetMaxDecodeEdge
+        ? _trickplaySheetMaxDecodeEdge / longEdge
+        : 1.0;
     return TrickplayTileImage(
-      sheet: CachedNetworkImageProvider(
-        tile.url,
-        headers: tile.headers.isEmpty ? null : tile.headers,
+      sheet: ResizeImage(
+        CachedNetworkImageProvider(
+          tile.url,
+          headers: tile.headers.isEmpty ? null : tile.headers,
+        ),
+        width: (sheetWidth * scale).round(),
+        height: (sheetHeight * scale).round(),
       ),
       sourceRect: tile.sourceRect,
       thumbWidth: tile.thumbWidth,
