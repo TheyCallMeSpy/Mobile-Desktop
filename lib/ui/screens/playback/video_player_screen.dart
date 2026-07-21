@@ -83,6 +83,8 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   static const _seekPromptSuppressionDuration = Duration(milliseconds: 1200);
   static const _seekDragPromptSuppressionDuration = Duration(seconds: 4);
   static const _scrubSeekDebounceDuration = Duration(milliseconds: 250);
+  static const _scrubSeekConvergeTolerance = Duration(milliseconds: 800);
+  static const _scrubSeekConvergeTimeout = Duration(seconds: 2);
 
   final _manager = GetIt.instance<PlaybackManager>();
   final MediaKitPlayerBackend? _backend =
@@ -132,6 +134,7 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
   double _seekValue = 0;
   Timer? _scrubSeekDebounceTimer;
   Duration? _pendingScrubSeekTarget;
+  int _scrubSeekCommitId = 0;
   late ZoomMode _zoomMode;
   double _audioDelay = 0.0;
   double _subtitleDelay = 0.0;
@@ -2687,17 +2690,36 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen>
       if (pendingTarget != null) {
         _pendingScrubSeekTarget = null;
         _scrubSeekDebounceTimer = null;
-        unawaited(_manager.seekTo(pendingTarget));
-        _lastSeekTime = DateTime.now();
-        if (mounted) {
-          setState(() {
-            _isSeeking = false;
-          });
-        }
+        unawaited(_commitScrubSeek(pendingTarget));
       }
     });
     if (showControls) {
       _showControls();
+    }
+  }
+
+  // _isSeeking gates the seekbar between the frozen scrub target and the
+  // live position stream (see _buildSeekbar). That stream only updates on
+  // the backend's own periodic push, not on seekTo completion, so clearing
+  // _isSeeking as soon as the seek is dispatched shows a stale pre-seek
+  // position for one frame, then jumps again once the real update arrives.
+  // Holding it until position actually reaches the target avoids that
+  // double-jump. commitId guards against a newer scrub's seek being
+  // committed first, then wrongly unfrozen when this older call finishes.
+  Future<void> _commitScrubSeek(Duration target) async {
+    final commitId = ++_scrubSeekCommitId;
+    try {
+      await _manager.seekTo(target);
+      _lastSeekTime = DateTime.now();
+      await _state.positionStream
+          .firstWhere((p) => (p - target).abs() <= _scrubSeekConvergeTolerance)
+          .timeout(_scrubSeekConvergeTimeout);
+    } catch (_) {
+      // Seek failed, or the real position never converged in time; fall
+      // through so the UI doesn't stay frozen on the scrub target forever.
+    }
+    if (mounted && commitId == _scrubSeekCommitId) {
+      setState(() => _isSeeking = false);
     }
   }
 
